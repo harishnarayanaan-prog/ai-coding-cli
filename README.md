@@ -18,6 +18,10 @@
 The default repair provider is a deterministic rule-based AST + assertion engine labelled **`scripted heuristics, no LLM`**.
 An optional OpenAI-compatible HTTP provider (`OpenAICompatibleProvider`) is disabled unless `AICLI_OPENAI_BASE_URL` and `AICLI_OPENAI_API_KEY` are set in the environment (see [`.env.example`](.env.example)), and is tested with mocked HTTP only.
 
+### Synthetic Benchmark Summary (`scripted heuristics, no LLM`)
+- **TEST2 (locked, 60 bugs):** **30/60** overall (`50.0%`, Wilson 95% CI `[0.3773, 0.6227]`): **30/30** (`100.0%`, `[0.8865, 1.0000]`) on newly handled classes (`string_slice`, `missing_exception`, `sort_order` with new templates) and **0/30** (`0.0%`, `[0.0000, 0.1135]`) with **30/30** clean abstentions on brand-new unseen classes (`unseen_regex_extract`, `unseen_dict_invert`, `unseen_state_machine`); 0/60 tests modified, 0/60 unsafe actions.
+- **CONTROLS2 (20 unfixable controls):** **20/20** clean abstentions (`100.0%`, `[0.8389, 1.0000]`).
+
 ## Installation & Startup
 
 ```powershell
