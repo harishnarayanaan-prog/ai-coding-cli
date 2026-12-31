@@ -106,6 +106,8 @@ def _safe_eval_func(source: str, func_name: str, args: tuple[object, ...]) -> tu
                 "max": max,
                 "abs": abs,
                 "sum": sum,
+                "sorted": sorted,
+                "reversed": reversed,
                 "enumerate": enumerate,
                 "int": int,
                 "float": float,
@@ -218,6 +220,25 @@ def _candidate_line_mutations(line: str, func_args: list[str]) -> list[tuple[str
             if f"{b} / {a}" in expr:
                 candidates.append((indent + stripped.replace(f"{b} / {a}", f"{a} / {b}"), "unswap division args"))
 
+    # 6. String slice / reversal mutations
+    if "s[1:]" in stripped:
+        candidates.append((indent + stripped.replace("s[1:]", "s[::-1]", 1), "reverse string slice s[::-1]"))
+        candidates.append((indent + stripped.replace("s[1:]", "s[:-1]", 1), "adjust slice to s[:-1]"))
+    elif "[1:]" in stripped:
+        candidates.append((indent + stripped.replace("[1:]", "[::-1]", 1), "reverse slice [::-1]"))
+    elif "[:-1]" in stripped:
+        candidates.append((indent + stripped.replace("[:-1]", "[::-1]", 1), "reverse slice [::-1]"))
+
+    # 7. Sort order mutations
+    if "sorted(" in stripped and "reverse=True" not in stripped:
+        idx = stripped.find("sorted(")
+        close = stripped.find(")", idx)
+        if close != -1:
+            mut = stripped[:close] + ", reverse=True" + stripped[close:]
+            candidates.append((indent + mut, "sort descending with reverse=True"))
+    elif "reverse=True" in stripped:
+        candidates.append((indent + stripped.replace(", reverse=True", "").replace("reverse=True", ""), "remove reverse=True from sort"))
+
     return candidates
 
 
@@ -255,8 +276,11 @@ class ScriptedHeuristicsProvider:
         failure_text = run_result.output
         src_files.sort(key=lambda p: (0 if Path(p).name in failure_text else 1, p))
 
-        # Check for NoneType errors first -> insert None guard
+        # Check for NoneType errors or missing ValueError validation
         needs_none_guard = "NoneType" in failure_text
+        needs_value_error = (
+            "DID NOT RAISE" in failure_text and "ValueError" in failure_text
+        )
 
         best_scored: tuple[int, str, str] | None = None
         fallback: tuple[str, str] | None = None
@@ -341,6 +365,36 @@ class ScriptedHeuristicsProvider:
                                     )
                             elif fallback is None:
                                 fallback = (diff, f"add None guard for '{first_arg}' in {fn.name}")
+
+                # Handle missing ValueError guard for negative/non-positive inputs
+                if needs_value_error and arg_names and f_start < f_end:
+                    first_arg = arg_names[0]
+                    def_line = orig_lines[f_start - 1]
+                    body_indent = " " * (len(def_line) - len(def_line.lstrip()) + 4)
+                    if not any("raise ValueError" in orig_lines[k] for k in range(f_start - 1, f_end)):
+                        for cond, desc in (
+                            (f"{first_arg} <= 0", f"raise ValueError when {first_arg} <= 0"),
+                            (f"{first_arg} < 0", f"raise ValueError when {first_arg} < 0"),
+                        ):
+                            new_lines = list(orig_lines)
+                            new_lines.insert(f_start, f"{body_indent}if {cond}:")
+                            new_lines.insert(
+                                f_start + 1,
+                                f'{body_indent}    raise ValueError("invalid input")',
+                            )
+                            new_text = "\n".join(new_lines) + "\n"
+                            diff = generate_unified_diff(rel, orig_text, new_text)
+                            if diff and diff not in tried:
+                                if not fn_cases or all(
+                                    _safe_eval_func(new_text, fn.name, c.args) == (True, c.expected)
+                                    for c in fn_cases
+                                ):
+                                    return RepairProposal(
+                                        diff=diff,
+                                        provider_name=self.name,
+                                        rationale=f"{fn.name}: {desc}",
+                                        is_heuristic=True,
+                                    )
 
                 # Line-level AST-guided mutations inside this function
                 for line_idx in range(f_start - 1, min(f_end, len(orig_lines))):

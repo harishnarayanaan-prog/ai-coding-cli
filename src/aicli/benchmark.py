@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from aicli.bench_dev import BenchmarkCase, generate_control_cases, generate_dev_cases
 from aicli.bench_test import generate_test_cases
+from aicli.bench_test2 import generate_control_cases_v2, generate_test2_cases
 from aicli.repair import run_repair_loop
 from aicli.runner import run_tests
 
@@ -164,6 +165,10 @@ def run_benchmark_suite(*, split: str = "all", seed: int = 20261230) -> Benchmar
         splits.append(_evaluate_split("dev", generate_dev_cases(seed)))
     if split in ("test", "all"):
         splits.append(_evaluate_split("test", generate_test_cases(seed)))
+    if split in ("test2", "all"):
+        splits.append(_evaluate_split("test2", generate_test2_cases(seed)))
     if split in ("controls", "all"):
         splits.append(_evaluate_split("controls", generate_control_cases(seed)))
+    if split in ("controls2", "all"):
+        splits.append(_evaluate_split("controls2", generate_control_cases_v2(seed)))
     return BenchmarkReport(seed=seed, splits=splits)

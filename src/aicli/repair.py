@@ -163,8 +163,8 @@ def run_repair_loop(
 
         prev_ids = {f.test_id for f in res.failures}
         next_ids = {f.test_id for f in next_res.failures}
-        if len(next_ids) >= len(prev_ids) and next_ids == prev_ids:
-            # Undo non-progressing patch and try next candidate or stop
+        if len(next_ids) >= len(prev_ids):
+            # Undo non-progressing or regressing patch and try next candidate or stop
             undo_last_patch(root_resolved)
             applied_any = False
             no_progress_streak += 1
